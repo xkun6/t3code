@@ -1,6 +1,6 @@
-# T3 Code 中文版(zh 分支)
+# T3 Code 中文版(main 分支)
 
-`zh` 分支是上游 [pingdotgg/t3code](https://github.com/pingdotgg/t3code) 的 fork:上游稳定版 + 中文化提交。
+`main` 分支是上游 [pingdotgg/t3code](https://github.com/pingdotgg/t3code) 的 fork:上游稳定版 + 中文化提交。
 
 - `zh/UPSTREAM`:已经合并进来的上游标签。
 - `.github/workflows/zh-release.yml`:每小时检查上游最新稳定版(`vX.Y.Z` 标签),比 `zh/UPSTREAM` 新就合并进 `zh`、构建、发布。上游自己的 workflow 在本分支里都删掉了,合并时也会自动丢弃,只跑这一个。
@@ -13,22 +13,22 @@
 
 ## 一次性设置
 
-1. 把 `zh` 分支推到 fork,在 **Settings → General → Default branch** 里把它设为默认分支(定时任务只在默认分支上跑)。
+1. 把 `main` 分支推到 fork,在 **Settings → General → Default branch** 里把它设为默认分支(定时任务只在默认分支上跑)。
 2. fork 默认禁用 Actions:打开 **Actions** 页,点启用。
 3. **Settings → Secrets and variables → Actions** 里添加:
 
-   | 名称 | 必填 | 说明 |
-   | --- | --- | --- |
-   | `DEEPSEEK_API_KEY` | 是 | 建议单独建一个、只充少量余额的 key。合并冲突、挂入点修复、翻译都用它 |
-   | `ZH_PUSH_TOKEN` | 是 | fine-grained token,只选本仓库,权限 **Contents: Read and write** + **Workflows: Read and write**。合并带进来的上游提交改过 workflow 文件,默认的 `GITHUB_TOKEN` 推不上去 |
-   | `DEEPSEEK_PROTOCOL` | 否 | `anthropic`(默认,Anthropic Messages)或 `responses`(OpenAI Responses) |
-   | `DEEPSEEK_BASE_URL` | 否 | `anthropic` 默认 `https://api.deepseek.com/anthropic`,请求 `<地址>/v1/messages`;`responses` 默认 `https://api.openai.com/v1`,请求 `<地址>/responses` |
-   | `DEEPSEEK_MODEL` | 否 | 默认 `deepseek-chat` |
-   | `DEEPSEEK_AGENT_MODEL` | 否 | 修复 Agent 用的模型,默认同 `DEEPSEEK_MODEL`。Agent 是 Codex CLI,走 Responses 协议,`DEEPSEEK_PROTOCOL` 不是 `responses` 时不启用(遥测审查也跑不起来,不发版) |
-   | `ANDROID_KEYSTORE_BASE64` | 否 | APK 签名用的 keystore(base64)。不配就是调试签名 |
-   | `ANDROID_KEYSTORE_PASSWORD` | 否 | keystore 密码 |
-   | `ANDROID_KEY_ALIAS` | 否 | 密钥别名 |
-   | `ANDROID_KEY_PASSWORD` | 否 | 密钥密码,不填则同 keystore 密码 |
+   | 名称                        | 必填 | 说明                                                                                                                                                                   |
+   | --------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `DEEPSEEK_API_KEY`          | 是   | 建议单独建一个、只充少量余额的 key。合并冲突、挂入点修复、翻译都用它                                                                                                   |
+   | `ZH_PUSH_TOKEN`             | 是   | fine-grained token,只选本仓库,权限 **Contents: Read and write** + **Workflows: Read and write**。合并带进来的上游提交改过 workflow 文件,默认的 `GITHUB_TOKEN` 推不上去 |
+   | `DEEPSEEK_PROTOCOL`         | 否   | `anthropic`(默认,Anthropic Messages)或 `responses`(OpenAI Responses)                                                                                                   |
+   | `DEEPSEEK_BASE_URL`         | 否   | `anthropic` 默认 `https://api.deepseek.com/anthropic`,请求 `<地址>/v1/messages`;`responses` 默认 `https://api.openai.com/v1`,请求 `<地址>/responses`                   |
+   | `DEEPSEEK_MODEL`            | 否   | 默认 `deepseek-chat`                                                                                                                                                   |
+   | `DEEPSEEK_AGENT_MODEL`      | 否   | 修复 Agent 用的模型,默认同 `DEEPSEEK_MODEL`。Agent 是 Codex CLI,走 Responses 协议,`DEEPSEEK_PROTOCOL` 不是 `responses` 时不启用(遥测审查也跑不起来,不发版)             |
+   | `ANDROID_KEYSTORE_BASE64`   | 否   | APK 签名用的 keystore(base64)。不配就是调试签名                                                                                                                        |
+   | `ANDROID_KEYSTORE_PASSWORD` | 否   | keystore 密码                                                                                                                                                          |
+   | `ANDROID_KEY_ALIAS`         | 否   | 密钥别名                                                                                                                                                               |
+   | `ANDROID_KEY_PASSWORD`      | 否   | 密钥密码,不填则同 keystore 密码                                                                                                                                        |
 
    生成 keystore:`keytool -genkeypair -v -keystore release.keystore -alias t3code -keyalg RSA -keysize 2048 -validity 36500`,再 `base64 -w0 release.keystore` 填进 `ANDROID_KEYSTORE_BASE64`。**一旦用了就别换**,换签名后手机上只能卸载重装。
 
@@ -41,11 +41,11 @@
 
 ## 日常
 
-- **改中文化代码**:直接在 `zh` 分支上改、提交、推送。改上游文件时新增的行加 `// t3code-zh-overlay` 注释,合并冲突时 AI 靠它认出哪些是我们的改动。
-- **合并上游**:`zh/merge-upstream.cjs` 合并标签。上游 workflow 文件直接丢弃;其他冲突按冲突块交给 DeepSeek,解决结果里不能有冲突标记,也不能少了我们这边带标记的行,否则重试三次后放弃合并、什么都不推。AI 解决过的文件列在合并提交的说明里,运行摘要和 bot 通知也会提醒,建议看一眼。删改冲突、二进制冲突、超大文件只能手动:本地 `git merge vX.Y.Z` 解决后推到 `zh`(记得把 `zh/UPSTREAM` 改成新标签),下一次定时任务就会构建。
+- **改中文化代码**:直接在 `main` 分支上改、提交、推送。功能改动可以直接改上游文件,不必做成构建时变换;改上游文件时新增或改动的行都加 `// t3code-zh-overlay` 注释,合并冲突时 AI 靠它认出哪些是我们的改动。
+- **合并上游**:`zh/merge-upstream.cjs` 合并标签。上游 workflow 文件直接丢弃;其他冲突按冲突块交给 DeepSeek,解决结果里不能有冲突标记,也不能少了我们这边带标记的行,否则重试三次后放弃合并、什么都不推。AI 解决过的文件列在合并提交的说明里,运行摘要和 bot 通知也会提醒,建议看一眼。删改冲突、二进制冲突、超大文件只能手动:本地 `git merge vX.Y.Z` 解决后推到 `main`(记得把 `zh/UPSTREAM` 改成新标签),下一次定时任务就会构建。
 - **失败重试**:定时任务不会在同一个提交上重复跑已经失败的构建;推一个新提交,或手动运行(bot 里 `/t3 构建`)才会再试。
 - **挂入点丢失**:合并后 `zh/apply.cjs` 会检查每个挂入点的标记还在不在;丢了就按锚点补回,锚点也没了才让 DeepSeek 只新增带标记的行。用了 AI 修复时运行摘要里会有 diff。
-- **上游改动弄坏覆盖层**:挂入点还缺,或覆盖层单测没过,流水线会让 Agent(Codex CLI)读代码修 `zh/`,最多两次。改动只在 `apply.cjs` 和全部单测都通过、没碰单测文件、上游文件里只改了带标记的行时才保留,单独成一个提交,bot 通知会提醒检查。修不好时:缺的是对话翻译、Reclaude 这类挂入点就**降级发布**(这些功能本版不生效,通知和 Release 说明里列出来),缺的是构建配置挂入点就失败。降级的挂入点修好后推到 `zh`,发 `/t3 构建 重建`。
+- **上游改动弄坏覆盖层**:挂入点还缺,或覆盖层单测没过,流水线会让 Agent(Codex CLI)读代码修 `zh/`,最多两次。改动只在 `apply.cjs` 和全部单测都通过、没碰单测文件、上游文件里只改了带标记的行时才保留,单独成一个提交,bot 通知会提醒检查。修不好时:缺的是对话翻译、Reclaude 这类挂入点就**降级发布**(这些功能本版不生效,通知和 Release 说明里列出来),缺的是构建配置挂入点就失败。降级的挂入点修好后推到 `main`,发 `/t3 构建 重建`。
 - **遥测**:构建时关掉上游发回的一切:产品分析(PostHog,`ingest.t3.codes`)、为此读取 `~/.codex/auth.json` 和 `~/.claude.json`、中继追踪(Axiom)、手机端崩溃报告。上游每次改动遥测相关的文件,Agent 都会先审查 diff、确认仍然全关才继续,所以几乎每个版本的通知里都会有「AI 修复了覆盖层」,建议看一眼它的 diff。修不好就**不发版**,不会降级。此外每个上游版本还有一步「遥测审查」:不看关键词,而是把上游新增的联网代码(`fetch`、`HttpClient`、URL、读 home 目录、新依赖)交给只读 Agent 逐条判断,发现默认开着的外发、或者 Agent 判断不了、或者审查本身跑不起来,本版都不发布,步骤摘要里列出是哪些代码;在 `zh/telemetry-transform.cjs` 里关掉后手动运行流水线即可重审。构建产物还会检查服务端和网页都带着关闭标记,且没有 `ingest.t3.codes`、`api.axiom.co`。
 - **关掉 Git 定时 fetch**:应用内 设置 → 后台活动 → Git fetch 间隔 设为 0。不需要改代码。
 
@@ -75,7 +75,7 @@
 ## 本地调试
 
 ```sh
-# 在 zh 分支的检出里
+# 在 main 分支的检出里
 cd zh && npm ci && cd ..
 node zh/apply.cjs              # 检查挂入点(已经都在时什么也不改)
 vp run build:desktop:bundle

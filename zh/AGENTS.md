@@ -1,6 +1,6 @@
 # zh fork 规则
 
-`zh` 分支 = 上游 pingdotgg/t3code 的稳定版 + 中文化提交。上游每次发版,`.github/workflows/zh-release.yml` 都会自动把新标签合并进来(冲突交给 AI 按块解决),再构建、发布。下面的规则都是为了让这种自动合并不出错。上游 `AGENTS.md` 里的代码规范照样适用。
+`main` 分支 = 上游 pingdotgg/t3code 的稳定版 + 中文化提交。上游每次发版,`.github/workflows/zh-release.yml` 都会自动把新标签合并进来(冲突交给 AI 按块解决),再构建、发布。下面的规则都是为了让这种自动合并不出错。上游 `AGENTS.md` 里的代码规范照样适用。
 
 ## 结构
 
@@ -14,9 +14,9 @@
 
 ## 改 `zh/` 以外的文件(上游文件)
 
-- 能在 `zh/` 里做的就别改上游文件:优先用构建时变换(Vite/Metro 插件),参考 `zh/reclaude-transform.cjs`、`zh/translation-transform.cjs`。
-- 非改不可时,只新增行,尽量不改、不删上游原有的行。**我们新增或改动的每一行都要带标记 `t3code-zh-overlay`**:代码用 `// t3code-zh-overlay`,Markdown 用 `<!-- t3code-zh-overlay -->`。合并冲突时,AI 给出的解决方案如果丢了我方带标记的行,`merge-upstream.cjs` 会拒绝它;没带标记的改动会被当成上游代码,可能被覆盖掉。
-- 新增一个挂入点时,同时在 `zh/apply.cjs` 里加一条对应的 `EDITS`(锚点 + `goal`)。这样合并后挂入点丢了能自动补回,锚点也没了还能让 AI 修复。如果能在构建产物里验证,再在 workflow 的「校验覆盖层已打包」步骤里加一条 grep。
+- 功能改动直接改上游文件并提交,不必做成构建时变换,也不用为它新增 `zh/` 里的脚本。已有的覆盖层(Reclaude、对话翻译、遥测、托盘)仍是构建时变换,参考 `zh/reclaude-transform.cjs`、`zh/translation-transform.cjs`。
+- 尽量只新增行,少改、少删上游原有的行。**我们新增或改动的每一行都要带标记 `t3code-zh-overlay`**:代码用 `// t3code-zh-overlay`,Markdown 用 `<!-- t3code-zh-overlay -->`。合并冲突时,AI 给出的解决方案如果丢了我方带标记的行,`merge-upstream.cjs` 会拒绝它;没带标记的改动会被当成上游代码,可能被覆盖掉。
+- 新增一个覆盖层挂入点(加载 `zh/` 代码的那几行)时,同时在 `zh/apply.cjs` 里加一条对应的 `EDITS`(锚点 + `goal`)。这样合并后挂入点丢了能自动补回,锚点也没了还能让 AI 修复。如果能在构建产物里验证,再在 workflow 的「校验覆盖层已打包」步骤里加一条 grep。
 - 不要格式化、重排或批量改写上游文件,不要动根目录的 `package.json` / `pnpm-lock.yaml`。覆盖层自己的依赖放在 `zh/package.json`。
 - 根目录 `README.md`、`AGENTS.md` 保持上游原样,只允许有一行带标记的指引。
 
@@ -29,7 +29,7 @@
 
 插件仓库是 `dsh-t3code`(`watcher.py`),它通过 GitHub API 读这个流水线。下面这些改了,要同步改插件:
 
-- workflow 文件名 `zh-release.yml`、分支名 `zh`(插件配置里能改)。
+- workflow 文件名 `zh-release.yml`、分支名 `main`(插件配置里能改)。
 - `prepare` 任务名必须以「合并上游」开头,并带上 `vX.Y.Z`:插件从任务名里读版本号。
 - 步骤名「AI 解决了合并冲突」「AI 修复了构建配置」「AI 修复了覆盖层」,以及以「降级发布」开头的步骤(名字里带缺的挂入点):插件靠它们在通知里提醒你检查。
 - `workflow_dispatch` 的输入 `tag` / `rebuild`。
