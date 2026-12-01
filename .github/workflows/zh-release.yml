@@ -2,7 +2,7 @@ name: 中文版构建
 
 # main 分支 = 上游 pingdotgg/t3code 的稳定版 + 中文化提交。每小时检查上游最新稳定版标签(vX.Y.Z):
 # 比 zh/UPSTREAM 记录的新 → 合并进 main(冲突交给 AI 按块解决)→ 推回 main
-# → 构建 Windows 安装包和 Android APK → 发布到本仓库的 Releases(桌面端自动更新读的就是这里)。
+# → 跑带覆盖层标记的测试 → 构建 Windows 安装包和 Android APK → 发布到本仓库的 Releases(桌面端自动更新读的就是这里)。
 # dsh-bot 的 t3code 插件轮询这个 workflow 的运行结果发通知,也可以用 workflow_dispatch 立即触发。
 #
 # 安全:只有 schedule / workflow_dispatch 触发。DeepSeek 密钥只交给 prepare 任务里本仓库自己的脚本
@@ -268,15 +268,14 @@ jobs:
           git push -q "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:$BRANCH"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  windows:
-    name: 构建 Windows x64
+  # 打包不做类型检查也不跑测试,AI 解出"能编译但逻辑错"的冲突拦不住。这里跑带覆盖层标记的测试文件
+  # (就是 main 改过上游代码的那些),不过就不发版;合并已经推上去,修好后推新提交或手动运行。
+  # 要跑上游代码,所以单独成任务,拿不到 DeepSeek 密钥和推送令牌。
+  verify:
+    name: 测试覆盖层改动
     needs: [check, prepare]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      VERSION: ${{ needs.check.outputs.version }}
-      # 桌面端自动更新读本仓库的 Releases。
-      T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+    timeout-minutes: 30
     steps:
       - &checkout
         name: 检出 main 分支
@@ -295,6 +294,33 @@ jobs:
         run: |
           git config --local --unset-all http.https://github.com/.extraheader || true
           cp .env.example .env
+
+      - name: 安装依赖
+        uses: ./.github/actions/setup-ci-deps
+
+      - name: 跑测试
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(git grep -l t3code-zh-overlay -- '*.test.ts' '*.test.tsx')
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "::warning::没有带覆盖层标记的测试文件,跳过。"
+            exit 0
+          fi
+          printf '%s\n' "${files[@]}"
+          vp test run "${files[@]}"
+
+  windows:
+    name: 构建 Windows x64
+    needs: [check, prepare, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      # 桌面端自动更新读本仓库的 Releases。
+      T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+    steps:
+      - *checkout
+      - *env-file
 
       - name: 安装依赖
         uses: ./.github/actions/setup-ci-deps
@@ -369,7 +395,7 @@ jobs:
 
   android:
     name: 构建 Android APK
-    needs: [check, prepare]
+    needs: [check, prepare, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
