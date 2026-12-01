@@ -103,6 +103,7 @@ const makeCodexConfig = (overrides: Partial<CodexSettings>): CodexSettings => ({
   homePath: "",
   shadowHomePath: "",
   launchArgs: "",
+  idleCompactionDelayMinutes: "", // t3code-zh-overlay
   customModels: [],
   ...overrides,
 });
@@ -115,6 +116,7 @@ const makeClaudeConfig = (overrides: Partial<ClaudeSettings>): ClaudeSettings =>
   launchArgs: "",
   autoCompactWindow: "",
   idleCompaction: "default",
+  idleCompactionDelayMinutes: "", // t3code-zh-overlay
   ...overrides,
 });
 
@@ -292,6 +294,37 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
         expect(closes).toBe(creates);
       }).pipe(Effect.provide(layerTest)),
   );
+
+  it.effect(
+    "keeps the instance live when only its idle compaction delay changes",
+    () =>
+      // t3code-zh-overlay
+      Effect.gen(function* () {
+        // t3code-zh-overlay
+        const fileSystem = yield* FileSystem.FileSystem; // t3code-zh-overlay
+        const homePath = yield* fileSystem.makeTempDirectoryScoped(); // t3code-zh-overlay
+        const instanceId = ProviderInstanceId.make("codex-idle-delay"); // t3code-zh-overlay
+        const entry = (overrides: Partial<CodexSettings>) => ({
+          // t3code-zh-overlay
+          driver: CodexDriver.driverKind, // t3code-zh-overlay
+          enabled: false, // t3code-zh-overlay
+          config: makeCodexConfig({ homePath, ...overrides }), // t3code-zh-overlay
+        }); // t3code-zh-overlay
+        const { registry, mutator } = yield* makeProviderInstanceRegistry({
+          // t3code-zh-overlay
+          drivers: [CodexDriver], // t3code-zh-overlay
+          configMap: { [instanceId]: entry({}) }, // t3code-zh-overlay
+        }); // t3code-zh-overlay
+        const live = yield* registry.getInstance(instanceId); // t3code-zh-overlay
+        yield* mutator.reconcile({ [instanceId]: entry({ idleCompactionDelayMinutes: "30" }) }); // t3code-zh-overlay
+        expect(yield* registry.getInstance(instanceId)).toBe(live); // t3code-zh-overlay
+        yield* mutator.reconcile({
+          // t3code-zh-overlay
+          [instanceId]: entry({ idleCompactionDelayMinutes: "30", binaryPath: "other-codex" }), // t3code-zh-overlay
+        }); // t3code-zh-overlay
+        expect(yield* registry.getInstance(instanceId)).not.toBe(live); // t3code-zh-overlay
+      }).pipe(Effect.scoped, Effect.provide(layerTest)), // t3code-zh-overlay
+  ); // t3code-zh-overlay
 
   it.effect.each(["replacement", "removal"] as const)(
     "hides retired instances during reconcile (%s)",

@@ -10,6 +10,13 @@ const MIN_CONTEXT_TOKENS = COMPACTION_SUGGESTION_MIN_TOKENS;
 // Start this long before the cache expires: enough for the session to resume
 // and send the compaction while the cache is still warm.
 const LEAD_MS = 2 * 60_000;
+// Drivers whose sessions accept `/compact`. // t3code-zh-overlay
+const IDLE_COMPACTION_DRIVERS: ReadonlySet<string> = new Set([
+  // t3code-zh-overlay
+  "claudeAgent", // t3code-zh-overlay
+  "codex", // t3code-zh-overlay
+  "antigravity", // t3code-zh-overlay
+]); // t3code-zh-overlay
 
 export type IdleCompactionRecords = Pick<
   OrchestrationV2ThreadProjection,
@@ -24,10 +31,9 @@ export type IdleCompactionRecords = Pick<
 >;
 
 /**
- * When an idle Claude thread should compact, or null when it should not. The
- * window ends when the prompt cache of Claude's last request expires (1h on
- * subscriptions, 5m on API keys); compacting after that pays a full uncached
- * read.
+ * When an idle thread should compact, or null. With `delayMinutes` it compacts that long // t3code-zh-overlay
+ * after the last reply at any context size. Otherwise only Claude compacts, before the // t3code-zh-overlay
+ * prompt cache of its last request expires (1h on subscriptions, 5m on API keys). // t3code-zh-overlay
  */
 export function idleCompactionWindow(
   {
@@ -41,6 +47,7 @@ export function idleCompactionWindow(
     contextTransfers,
   }: IdleCompactionRecords,
   nowMs: number,
+  delayMinutes: number | null = null, // t3code-zh-overlay
 ): {
   readonly runId: (typeof runs)[number]["id"];
   readonly startMs: number;
@@ -87,14 +94,21 @@ export function idleCompactionWindow(
   const providerThread = providerThreads.find(
     (candidate) => candidate.id === thread.activeProviderThreadId,
   );
-  // The thread's current selection receives the /compact, so it must still be this Claude session.
+  // The thread's current selection receives the /compact, so it must still be this session. // t3code-zh-overlay
   if (
-    providerThread?.driver !== "claudeAgent" ||
+    providerThread === undefined || // t3code-zh-overlay
+    !IDLE_COMPACTION_DRIVERS.has(providerThread.driver) || // t3code-zh-overlay
     providerThread.id !== latestRun.providerThreadId ||
     providerThread.providerInstanceId !== thread.providerInstanceId ||
     latestRun.providerInstanceId !== thread.providerInstanceId
   )
     return null;
+  if (delayMinutes !== null) {
+    // t3code-zh-overlay
+    const startMs = DateTime.toEpochMillis(latestRun.completedAt) + delayMinutes * 60_000; // t3code-zh-overlay
+    return { runId: latestRun.id, startMs, endMs: Number.POSITIVE_INFINITY }; // t3code-zh-overlay
+  } // t3code-zh-overlay
+  if (providerThread.driver !== "claudeAgent") return null; // t3code-zh-overlay
   const usages = providerTurns
     .filter((turn) => turn.providerThreadId === providerThread.id && turn.tokenUsage !== undefined)
     .map((turn) => turn.tokenUsage!)

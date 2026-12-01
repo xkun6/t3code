@@ -67,6 +67,20 @@ interface RegistryState {
   readonly changes: PubSub.PubSub<void>;
 }
 
+// IdleCompactionService reads the delay live from settings, so editing it must not restart sessions. // t3code-zh-overlay
+const withoutLiveReadConfig = <Entry extends { readonly config?: unknown }>(entry: Entry) => {
+  // t3code-zh-overlay
+  const config = entry.config; // t3code-zh-overlay
+  if (typeof config !== "object" || config === null || !("idleCompactionDelayMinutes" in config)) {
+    // t3code-zh-overlay
+    return entry; // t3code-zh-overlay
+  } // t3code-zh-overlay
+  const { idleCompactionDelayMinutes: _delay, ...rest } = config; // t3code-zh-overlay
+  if (Object.keys(rest).length > 0) return { ...entry, config: rest }; // t3code-zh-overlay
+  const { config: _config, ...withoutConfig } = entry; // t3code-zh-overlay
+  return withoutConfig; // t3code-zh-overlay
+}; // t3code-zh-overlay
+
 const entryEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
   Equal.equals(a, b);
 
@@ -74,7 +88,7 @@ const withoutPresentation = ({
   displayName: _displayName,
   accentColor: _accentColor,
   ...runtime
-}: ProviderInstanceConfig) => runtime;
+}: ProviderInstanceConfig) => withoutLiveReadConfig(runtime); // t3code-zh-overlay
 
 // Display name and accent colour are only labels; changing them must not stop the instance's sessions.
 const runtimeEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>

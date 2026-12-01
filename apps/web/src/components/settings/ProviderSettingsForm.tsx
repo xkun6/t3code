@@ -110,6 +110,7 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["CLAUDE_CONFIG_DIR path", msg("CLAUDE_CONFIG_DIR path")],
   ["Auto-compact after", msg("Auto-compact after")],
   ["Compact idle threads", msg("Compact idle threads")],
+  ["Idle compaction delay (minutes)", msg("Idle compaction delay (minutes)")], // t3code-zh-overlay
   ["Sign-in method", msg("Sign-in method")],
   ["API key", msg("API key")],
   ["GCP project", msg("GCP project")],
@@ -161,6 +162,14 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
       "When to compact an idle thread over 200,000 tokens: after you return, just before its prompt cache expires, or never. Overrides the default in Providers > Advanced.",
     ),
   ],
+  [
+    // t3code-zh-overlay
+    "Compact a thread after it has been idle this many minutes since the last reply (1-1440). Leave empty to turn this off.", // t3code-zh-overlay
+    msg(
+      // t3code-zh-overlay
+      "Compact a thread after it has been idle this many minutes since the last reply (1-1440). Leave empty to turn this off.", // t3code-zh-overlay
+    ), // t3code-zh-overlay
+  ], // t3code-zh-overlay
   [
     "Google account and Gemini Enterprise use your existing plan. Gemini API key and Agent Platform charge per use to your key or Google Cloud project.",
     msg(
@@ -244,6 +253,7 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ],
   ["e.g. --chrome", msg("e.g. --chrome")],
   ["e.g. 300000", msg("e.g. 300000")],
+  ["e.g. 30", msg("e.g. 30")], // t3code-zh-overlay
   ["Optional", msg("Optional", { $context: "placeholder of an optional settings field" })],
   ["Automatic", msg("Automatic", { $context: "placeholder, chosen automatically when empty" })],
   ["Registry default", msg("Registry default")],

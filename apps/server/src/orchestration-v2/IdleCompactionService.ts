@@ -3,7 +3,9 @@ import {
   IDLE_COMPACTION_TEXT,
   MessageId,
   resolveIdleCompaction,
+  resolveIdleCompactionDelayMinutes, // t3code-zh-overlay
   resolveProjectProviderInstanceEnabled,
+  type ProviderInstanceId, // t3code-zh-overlay
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -20,10 +22,29 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 /**
- * Beta: when a run completes on a Claude instance set to compact before the
- * cache expires, waits until shortly before its prompt cache expires and sends
- * `/compact` as a visible T3 Code turn. Timers live in
- * memory, so a server restart skips compactions that were still waiting.
+ * Idle minutes from the instance's delay, "cache" for a Claude instance set to compact // t3code-zh-overlay
+ * before the cache expires, or null when the instance does not compact idle threads. // t3code-zh-overlay
+ */ // t3code-zh-overlay
+function idleCompactionTiming(
+  // t3code-zh-overlay
+  current: Parameters<typeof resolveIdleCompaction>[0], // t3code-zh-overlay
+  instanceId: ProviderInstanceId, // t3code-zh-overlay
+): number | "cache" | null {
+  // t3code-zh-overlay
+  const mode = resolveIdleCompaction(current, instanceId); // t3code-zh-overlay
+  if (mode === "off") return null; // t3code-zh-overlay
+  const delayMinutes = resolveIdleCompactionDelayMinutes(current, instanceId); // t3code-zh-overlay
+  if (delayMinutes !== null) return delayMinutes; // t3code-zh-overlay
+  const driver = Object.hasOwn(current.providerInstances, instanceId) // t3code-zh-overlay
+    ? current.providerInstances[instanceId]?.driver // t3code-zh-overlay
+    : instanceId; // t3code-zh-overlay
+  return driver === "claudeAgent" && mode === "beforeCacheExpires" ? "cache" : null; // t3code-zh-overlay
+} // t3code-zh-overlay
+
+/** // t3code-zh-overlay
+ * Beta: when a run completes on an instance with an idle delay, or on Claude set to compact // t3code-zh-overlay
+ * before the cache expires, waits for the delay or the cache window and sends `/compact` as // t3code-zh-overlay
+ * a visible T3 Code turn. Timers live in memory, so a restart skips waiting compactions. // t3code-zh-overlay
  */
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -37,12 +58,8 @@ export const make = Effect.gen(function* () {
       while (true) {
         const current = yield* settings.getSettings;
         const thread = yield* projections.getThread(threadId);
-        const claudeInstance = Object.hasOwn(current.providerInstances, thread.providerInstanceId)
-          ? current.providerInstances[thread.providerInstanceId]?.driver === "claudeAgent"
-          : thread.providerInstanceId === "claudeAgent";
         if (
-          !claudeInstance ||
-          resolveIdleCompaction(current, thread.providerInstanceId) !== "beforeCacheExpires" ||
+          idleCompactionTiming(current, thread.providerInstanceId) === null || // t3code-zh-overlay
           !resolveProjectProviderInstanceEnabled(
             current,
             thread.projectId,
@@ -78,9 +95,9 @@ export const make = Effect.gen(function* () {
             contextTransferStatuses: ["pending"],
           },
         );
+        const timing = idleCompactionTiming(current, records.thread.providerInstanceId); // t3code-zh-overlay
         if (
-          resolveIdleCompaction(current, records.thread.providerInstanceId) !==
-            "beforeCacheExpires" ||
+          timing === null || // t3code-zh-overlay
           !resolveProjectProviderInstanceEnabled(
             current,
             records.thread.projectId,
@@ -100,7 +117,7 @@ export const make = Effect.gen(function* () {
           continue;
         }
         const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-        const window = idleCompactionWindow(records, nowMs);
+        const window = idleCompactionWindow(records, nowMs, timing === "cache" ? null : timing); // t3code-zh-overlay
         if (window?.runId !== runId) return;
         if (nowMs < window.startMs) {
           yield* Effect.sleep(Duration.millis(window.startMs - nowMs));

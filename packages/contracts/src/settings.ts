@@ -725,6 +725,23 @@ export function makeProviderSettingsSchema<const Fields extends Schema.Struct.Fi
   );
 }
 
+// 1-1440 minutes, or empty for no delay-based compaction. // t3code-zh-overlay
+const IDLE_COMPACTION_DELAY_MINUTES_PATTERN = /^(?:|[1-9]\d{0,2}|1[0-3]\d{2}|14[0-3]\d|1440)$/; // t3code-zh-overlay
+
+const idleCompactionDelayMinutesSetting = () =>
+  // t3code-zh-overlay
+  TrimmedString.check(Schema.isPattern(IDLE_COMPACTION_DELAY_MINUTES_PATTERN)).pipe(
+    // t3code-zh-overlay
+    Schema.withDecodingDefault(Effect.succeed("")), // t3code-zh-overlay
+    Schema.annotateKey({
+      // t3code-zh-overlay
+      title: "Idle compaction delay (minutes)", // t3code-zh-overlay
+      description: // t3code-zh-overlay
+        "Compact a thread after it has been idle this many minutes since the last reply (1-1440). Leave empty to turn this off.", // t3code-zh-overlay
+      providerSettingsForm: { placeholder: "e.g. 30", clearWhenEmpty: "omit" }, // t3code-zh-overlay
+    }), // t3code-zh-overlay
+  ); // t3code-zh-overlay
+
 export const CodexSettings = makeProviderSettingsSchema(
   {
     setupMode: Schema.optionalKey(Schema.Literals(["managed", "existing"])).pipe(
@@ -771,13 +788,14 @@ export const CodexSettings = makeProviderSettingsSchema(
         description: "Additional CLI arguments passed to codex app-server on session start.",
       }),
     ),
+    idleCompactionDelayMinutes: idleCompactionDelayMinutesSetting(), // t3code-zh-overlay
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
   },
   {
-    order: ["binaryPath", "homePath", "shadowHomePath", "launchArgs"],
+    order: ["binaryPath", "homePath", "shadowHomePath", "idleCompactionDelayMinutes", "launchArgs"], // t3code-zh-overlay
   },
 );
 export type CodexSettings = typeof CodexSettings.Type;
@@ -868,9 +886,18 @@ export const ClaudeSettings = makeProviderSettingsSchema(
         },
       }),
     ),
+    idleCompactionDelayMinutes: idleCompactionDelayMinutesSetting(), // t3code-zh-overlay
   },
   {
-    order: ["binaryPath", "homePath", "autoCompactWindow", "idleCompaction", "launchArgs"],
+    order: [
+      // t3code-zh-overlay
+      "binaryPath", // t3code-zh-overlay
+      "homePath", // t3code-zh-overlay
+      "autoCompactWindow", // t3code-zh-overlay
+      "idleCompaction", // t3code-zh-overlay
+      "idleCompactionDelayMinutes", // t3code-zh-overlay
+      "launchArgs", // t3code-zh-overlay
+    ], // t3code-zh-overlay
   },
 );
 export type ClaudeSettings = typeof ClaudeSettings.Type;
@@ -956,12 +983,24 @@ export const AntigravitySettings = makeProviderSettingsSchema(
         providerSettingsForm: { placeholder: "Automatic", clearWhenEmpty: "persist" },
       }),
     ),
+    idleCompactionDelayMinutes: idleCompactionDelayMinutesSetting(), // t3code-zh-overlay
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
   },
-  { order: ["authMethod", "apiKey", "gcpProject", "gcpLocation", "binaryPath"] },
+  {
+    // t3code-zh-overlay
+    order: [
+      // t3code-zh-overlay
+      "authMethod", // t3code-zh-overlay
+      "apiKey", // t3code-zh-overlay
+      "gcpProject", // t3code-zh-overlay
+      "gcpLocation", // t3code-zh-overlay
+      "binaryPath", // t3code-zh-overlay
+      "idleCompactionDelayMinutes", // t3code-zh-overlay
+    ], // t3code-zh-overlay
+  }, // t3code-zh-overlay
 );
 export type AntigravitySettings = typeof AntigravitySettings.Type;
 
@@ -1785,6 +1824,29 @@ export const resolveIdleCompaction = (
   );
   return override === "default" ? globalIdleCompaction(settings) : override;
 };
+
+const decodeIdleCompactionDelay = Schema.decodeUnknownOption(
+  // t3code-zh-overlay
+  Schema.Struct({ idleCompactionDelayMinutes: idleCompactionDelayMinutesSetting() }), // t3code-zh-overlay
+); // t3code-zh-overlay
+
+/** Idle minutes after which the instance compacts its threads, or null when unset. */ // t3code-zh-overlay
+export const resolveIdleCompactionDelayMinutes = (
+  // t3code-zh-overlay
+  settings: Pick<ServerSettings, "providerInstances">, // t3code-zh-overlay
+  instanceId: ProviderInstanceId, // t3code-zh-overlay
+): number | null => {
+  // t3code-zh-overlay
+  const instance = Object.hasOwn(settings.providerInstances, instanceId) // t3code-zh-overlay
+    ? settings.providerInstances[instanceId] // t3code-zh-overlay
+    : undefined; // t3code-zh-overlay
+  const delay = decodeIdleCompactionDelay(instance?.config ?? {}).pipe(
+    // t3code-zh-overlay
+    Option.map((config) => config.idleCompactionDelayMinutes), // t3code-zh-overlay
+    Option.getOrElse(() => ""), // t3code-zh-overlay
+  ); // t3code-zh-overlay
+  return delay === "" ? null : Number(delay); // t3code-zh-overlay
+}; // t3code-zh-overlay
 
 export const ServerSettingsOperation = Schema.Literals([
   "normalize",

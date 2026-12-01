@@ -18,6 +18,7 @@ import {
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   requiredScopesForProjectMutation,
   resolveIdleCompaction,
+  resolveIdleCompactionDelayMinutes, // t3code-zh-overlay
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
   ServerSettings,
@@ -287,6 +288,30 @@ describe("resolveIdleCompaction", () => {
     expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_personal"))).toBe("off");
     expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claudeAgent"))).toBe("off");
   });
+
+  it("reads an instance's idle compaction delay only within 1-1440 minutes", () => {
+    // t3code-zh-overlay
+    const delays = ["1", "1440", "", "0", "1441", "30m"]; // t3code-zh-overlay
+    const settings = decodeServerSettings({
+      // t3code-zh-overlay
+      providerInstances: Object.fromEntries(
+        // t3code-zh-overlay
+        delays.map((delay, index) => [
+          // t3code-zh-overlay
+          `codex_${index}`, // t3code-zh-overlay
+          { driver: "codex", config: { idleCompactionDelayMinutes: delay } }, // t3code-zh-overlay
+        ]), // t3code-zh-overlay
+      ), // t3code-zh-overlay
+    }); // t3code-zh-overlay
+    expect(
+      // t3code-zh-overlay
+      delays.map(
+        (_, index) =>
+          // t3code-zh-overlay
+          resolveIdleCompactionDelayMinutes(settings, ProviderInstanceId.make(`codex_${index}`)), // t3code-zh-overlay
+      ), // t3code-zh-overlay
+    ).toEqual([1, 1440, null, null, null, null]); // t3code-zh-overlay
+  }); // t3code-zh-overlay
 
   it("reads the mode from the legacy switch, in either form servers saved it", () => {
     expect(globalIdleCompaction(decodeServerSettings({ compactIdleThreads: true }))).toBe(

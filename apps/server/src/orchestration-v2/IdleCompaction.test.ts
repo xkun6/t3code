@@ -222,6 +222,24 @@ describe("idleCompactionWindow", () => {
     ];
     expect(idleCompactionWindow(delegating, NOW_MS)?.runId).toBe(runId);
   });
+
+  it("compacts after the instance delay at any context size on Claude, Codex, and Antigravity", () => {
+    // t3code-zh-overlay
+    const delayed = { runId, startMs: NOW_MS + 30 * MINUTE_MS, endMs: Number.POSITIVE_INFINITY }; // t3code-zh-overlay
+    expect(idleCompactionWindow(records({ usedTokens: 1_000 }), NOW_MS, 30)).toEqual(delayed); // t3code-zh-overlay
+    for (const driver of ["codex", "antigravity", "cursor"]) {
+      // t3code-zh-overlay
+      const other = records({ usedTokens: 1_000 }); // t3code-zh-overlay
+      other.providerThreads = [
+        // t3code-zh-overlay
+        { ...other.providerThreads[0]!, driver: ProviderDriverKind.make(driver) }, // t3code-zh-overlay
+      ]; // t3code-zh-overlay
+      expect(idleCompactionWindow(other, NOW_MS, 30)).toEqual(driver === "cursor" ? null : delayed); // t3code-zh-overlay
+    } // t3code-zh-overlay
+    const compacted = records(); // t3code-zh-overlay
+    compacted.messages = [{ ...compacted.messages[0]!, text: "/compact" }]; // t3code-zh-overlay
+    expect(idleCompactionWindow(compacted, NOW_MS, 30)).toBeNull(); // t3code-zh-overlay
+  }); // t3code-zh-overlay
 });
 
 describe("IdleCompactionService", () => {
@@ -237,8 +255,13 @@ describe("IdleCompactionService", () => {
     { mode: "beforeCacheExpires", driver: "codex", instance: "custom-codex", reads: 0 },
     { mode: "beforeCacheExpires", driver: "claudeAgent", instance: "custom-claude", reads: 1 },
     { mode: "beforeCacheExpires", unconfigured: true, reads: 1 },
+    { mode: "onReturn", delay: 1, reads: 1 }, // t3code-zh-overlay
+    { mode: "onReturn", override: "off", delay: 1, reads: 0 }, // t3code-zh-overlay
+    { mode: "off", driver: "codex", instance: "codex", delay: 1, reads: 0 }, // t3code-zh-overlay
+    { mode: "onReturn", driver: "codex", instance: "custom-codex", delay: 1, reads: 1 }, // t3code-zh-overlay
+    { mode: "onReturn", driver: "antigravity", instance: "antigravity", delay: 1, reads: 1 }, // t3code-zh-overlay
   ] as const)(
-    "loads history only for eligible idle compaction: $mode/$override/$enabled/$projectDisabled/$instance/$unconfigured",
+    "loads history only for eligible idle compaction: $mode/$override/$enabled/$projectDisabled/$instance/$unconfigured/$delay", // t3code-zh-overlay
     (scenario) => {
       const test = {
         override: "default",
@@ -247,7 +270,8 @@ describe("IdleCompactionService", () => {
         ...scenario,
       } as const;
       return Effect.gen(function* () {
-        yield* TestClock.setTime(NOW_MS);
+        // Already idle past the delay, so an eligible thread compacts without waiting. // t3code-zh-overlay
+        yield* TestClock.setTime(NOW_MS + ("delay" in test ? test.delay : 0) * MINUTE_MS); // t3code-zh-overlay
         const selectedInstance = ProviderInstanceId.make(
           "instance" in test ? test.instance : "claudeAgent",
         );
@@ -331,7 +355,13 @@ describe("IdleCompactionService", () => {
                       [selectedInstance]: {
                         driver,
                         enabled: test.enabled,
-                        config: { idleCompaction: test.override },
+                        config: {
+                          // t3code-zh-overlay
+                          idleCompaction: test.override, // t3code-zh-overlay
+                          ...("delay" in test // t3code-zh-overlay
+                            ? { idleCompactionDelayMinutes: String(test.delay) } // t3code-zh-overlay
+                            : {}), // t3code-zh-overlay
+                        }, // t3code-zh-overlay
                       },
                     },
               projectSettingsOverrides: test.projectDisabled

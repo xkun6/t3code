@@ -56,7 +56,9 @@ describe("ProviderSettingsForm helpers", () => {
     const antigravity = providerClients.get(ProviderDriverKind.make("antigravity"));
     expect(antigravity).toBeDefined();
     const keysFor = (value?: unknown) =>
-      deriveProviderSettingsFields(antigravity!, value).map((field) => field.key);
+      deriveProviderSettingsFields(antigravity!, value) // t3code-zh-overlay
+        .map((field) => field.key) // t3code-zh-overlay
+        .filter((key) => key !== "idleCompactionDelayMinutes"); // t3code-zh-overlay
 
     expect(keysFor({})).toEqual(["authMethod", "binaryPath"]);
     expect(
