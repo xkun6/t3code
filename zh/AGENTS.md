@@ -37,7 +37,7 @@
 
 ## 安全
 
-- DeepSeek 密钥和 `ZH_PUSH_TOKEN` 只给 `prepare` 任务。这个任务只能跑 git 和 `zh/` 里我们自己的脚本(`npm ci --ignore-scripts` 也只在 `zh/` 里执行),不许安装或执行上游代码。唯一的例外是固定版本的 Codex CLI(修复 Agent):命令在断网的沙箱里跑(修复用 workspace-write,遥测审查用 read-only,见 `agent-repair.cjs` 的 `runAgent`),环境变量里只有模型密钥,沙箱里的命令拿不到。`ZH_PUSH_TOKEN` 不写进 `.git/config`,只在推送那一步用。构建任务不许拿到任何密钥。
+- DeepSeek 密钥只给 `prepare` 任务,`ZH_PUSH_TOKEN` 只给 `prepare` 和 `release`(`release` 只跑 `gh`,打标签要 workflows 权限)。这个任务只能跑 git 和 `zh/` 里我们自己的脚本(`npm ci --ignore-scripts` 也只在 `zh/` 里执行),不许安装或执行上游代码。唯一的例外是固定版本的 Codex CLI(修复 Agent):命令在断网的沙箱里跑(修复用 workspace-write,遥测审查用 read-only,见 `agent-repair.cjs` 的 `runAgent`),环境变量里只有模型密钥,沙箱里的命令拿不到。`ZH_PUSH_TOKEN` 不写进 `.git/config`,只在推送那一步用。测试和构建任务不许拿到任何密钥。
 - 新加的第三方 action 要固定到 commit SHA。
 
 ## 验证

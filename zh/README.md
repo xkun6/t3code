@@ -17,18 +17,18 @@
 2. fork 默认禁用 Actions:打开 **Actions** 页,点启用。
 3. **Settings → Secrets and variables → Actions** 里添加:
 
-   | 名称                        | 必填 | 说明                                                                                                                                                                   |
-   | --------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | `DEEPSEEK_API_KEY`          | 是   | 建议单独建一个、只充少量余额的 key。合并冲突、挂入点修复、翻译都用它                                                                                                   |
-   | `ZH_PUSH_TOKEN`             | 是   | fine-grained token,只选本仓库,权限 **Contents: Read and write** + **Workflows: Read and write**。合并带进来的上游提交改过 workflow 文件,默认的 `GITHUB_TOKEN` 推不上去 |
-   | `DEEPSEEK_PROTOCOL`         | 否   | `anthropic`(默认,Anthropic Messages)或 `responses`(OpenAI Responses)                                                                                                   |
-   | `DEEPSEEK_BASE_URL`         | 否   | `anthropic` 默认 `https://api.deepseek.com/anthropic`,请求 `<地址>/v1/messages`;`responses` 默认 `https://api.openai.com/v1`,请求 `<地址>/responses`                   |
-   | `DEEPSEEK_MODEL`            | 否   | 默认 `deepseek-chat`                                                                                                                                                   |
-   | `DEEPSEEK_AGENT_MODEL`      | 否   | 修复 Agent 用的模型,默认同 `DEEPSEEK_MODEL`。Agent 是 Codex CLI,走 Responses 协议,`DEEPSEEK_PROTOCOL` 不是 `responses` 时不启用(遥测审查也跑不起来,不发版)             |
-   | `ANDROID_KEYSTORE_BASE64`   | 否   | APK 签名用的 keystore(base64)。不配就是调试签名                                                                                                                        |
-   | `ANDROID_KEYSTORE_PASSWORD` | 否   | keystore 密码                                                                                                                                                          |
-   | `ANDROID_KEY_ALIAS`         | 否   | 密钥别名                                                                                                                                                               |
-   | `ANDROID_KEY_PASSWORD`      | 否   | 密钥密码,不填则同 keystore 密码                                                                                                                                        |
+   | 名称                        | 必填 | 说明                                                                                                                                                                                                |
+   | --------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `DEEPSEEK_API_KEY`          | 是   | 建议单独建一个、只充少量余额的 key。合并冲突、挂入点修复、翻译都用它                                                                                                                                |
+   | `ZH_PUSH_TOKEN`             | 是   | fine-grained token,只选本仓库,权限 **Contents: Read and write** + **Workflows: Read and write**。合并带进来的上游提交改过 workflow 文件,默认的 `GITHUB_TOKEN` 推不上去,也不能在这种提交上打发布标签 |
+   | `DEEPSEEK_PROTOCOL`         | 否   | `anthropic`(默认,Anthropic Messages)或 `responses`(OpenAI Responses)                                                                                                                                |
+   | `DEEPSEEK_BASE_URL`         | 否   | `anthropic` 默认 `https://api.deepseek.com/anthropic`,请求 `<地址>/v1/messages`;`responses` 默认 `https://api.openai.com/v1`,请求 `<地址>/responses`                                                |
+   | `DEEPSEEK_MODEL`            | 否   | 默认 `deepseek-chat`                                                                                                                                                                                |
+   | `DEEPSEEK_AGENT_MODEL`      | 否   | 修复 Agent 用的模型,默认同 `DEEPSEEK_MODEL`。Agent 是 Codex CLI,走 Responses 协议,`DEEPSEEK_PROTOCOL` 不是 `responses` 时不启用(遥测审查也跑不起来,不发版)                                          |
+   | `ANDROID_KEYSTORE_BASE64`   | 否   | APK 签名用的 keystore(base64)。不配就是调试签名                                                                                                                                                     |
+   | `ANDROID_KEYSTORE_PASSWORD` | 否   | keystore 密码                                                                                                                                                                                       |
+   | `ANDROID_KEY_ALIAS`         | 否   | 密钥别名                                                                                                                                                                                            |
+   | `ANDROID_KEY_PASSWORD`      | 否   | 密钥密码,不填则同 keystore 密码                                                                                                                                                                     |
 
    生成 keystore:`keytool -genkeypair -v -keystore release.keystore -alias t3code -keyalg RSA -keysize 2048 -validity 36500`,再 `base64 -w0 release.keystore` 填进 `ANDROID_KEYSTORE_BASE64`。**一旦用了就别换**,换签名后手机上只能卸载重装。
 
@@ -68,8 +68,8 @@
 
 - 只有 `schedule` 和 `workflow_dispatch` 能触发,别人的 PR 拿不到 secrets。
 - DeepSeek 密钥只交给 `prepare` 任务里本仓库自己的 `merge-upstream.cjs`、`repair.cjs`、`agent-repair.cjs` 和 `telemetry-audit.cjs`。这个任务只做 git 合并、只 `npm ci --ignore-scripts` 装 `oxc-parser` 和 `magic-string`,不安装也不执行任何上游代码。
-- 修复 Agent 是固定版本的 Codex CLI,命令在断网的沙箱里跑:修复 Agent 只能写工作区(改动只保留 `zh/` 和 `apps/` 里带标记的行),遥测审查 Agent 只读;Codex 进程的环境变量里只有模型密钥,它起的命令拿不到。`ZH_PUSH_TOKEN` 不写进 `.git/config`,只在推送那一步用。
-- 真正跑上游代码的构建任务拿不到密钥。
+- 修复 Agent 是固定版本的 Codex CLI,命令在断网的沙箱里跑:修复 Agent 只能写工作区(改动只保留 `zh/` 和 `apps/` 里带标记的行),遥测审查 Agent 只读;Codex 进程的环境变量里只有模型密钥,它起的命令拿不到。`ZH_PUSH_TOKEN` 不写进 `.git/config`,只在推送那一步用;另外给只跑 `gh` 的发布任务打标签。
+- 真正跑上游代码的测试和构建任务拿不到密钥。
 - 第三方 action 都固定到了 commit SHA。
 
 ## 本地调试

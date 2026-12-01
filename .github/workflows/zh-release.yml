@@ -298,6 +298,12 @@ jobs:
       - name: 安装依赖
         uses: ./.github/actions/setup-ci-deps
 
+      # vite.config 会加载 zh/vite-plugin.cjs,它要用 zh/ 自己的依赖。
+      - &install-overlay
+        name: 安装覆盖层依赖
+        working-directory: zh
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: 跑测试
         run: |
           set -euo pipefail
@@ -327,10 +333,7 @@ jobs:
         with:
           install-args: --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/web... --filter=@t3tools/scripts...
 
-      - &install-overlay
-        name: 安装覆盖层依赖
-        working-directory: zh
-        run: npm ci --ignore-scripts --no-audit --no-fund
+      - *install-overlay
 
       - name: 对齐版本号
         run: node scripts/update-release-package-versions.ts "$VERSION"
@@ -483,7 +486,9 @@ jobs:
       TAG: ${{ needs.check.outputs.tag }}
       SHA: ${{ needs.prepare.outputs.sha }}
       DEGRADED: ${{ needs.prepare.outputs.degraded }}
-      GH_TOKEN: ${{ github.token }}
+      # 发布要在 SHA 上打标签,SHA 常常带着 workflow 改动,默认 GITHUB_TOKEN 没有 workflows 权限会被拒(403)。
+      # 这个任务只跑 gh,不执行上游代码和构建产物。
+      GH_TOKEN: ${{ secrets.ZH_PUSH_TOKEN || github.token }}
     steps:
       - name: 下载构建产物
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
@@ -500,9 +505,9 @@ jobs:
           notes="基于上游 [$TAG](https://github.com/pingdotgg/t3code/releases/tag/$TAG) 合并构建(main 分支 ${SHA:0:10}),界面中文用上游自带的翻译(设置 → 语言 选中文)。Windows 安装包未签名,不含 WSL 后端。${DEGRADED:+ 本版降级发布,这些挂入点不生效:$DEGRADED。}"
           if draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null)"; then
             gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-            # 重建:标签和说明跟着这次的提交走,否则 Release 页面、源码包还停在第一次构建。GITHUB_TOKEN 没有
-            # workflows 权限,不能把标签挪到带 workflow 改动的提交上,所以删掉标签,让下面发布时按 --target 重新打
-            # (和首次发布同一条路)。删掉到发布之间 Release 短暂变回草稿;中途失败就留下草稿,再运行一次会补上。
+            # 重建:标签和说明跟着这次的提交走,否则 Release 页面、源码包还停在第一次构建。删掉标签,让下面发布时
+            # 按 --target 重新打(和首次发布同一条路)。删掉到发布之间 Release 短暂变回草稿;中途失败就留下草稿,
+            # 再运行一次会补上。
             if [[ "$draft" == "false" ]]; then
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG"
               notes="$notes 重建于 $(date -u '+%Y-%m-%d %H:%M') UTC;版本号没变,已安装的桌面端不会自动更新,需要手动下载安装。"
