@@ -463,12 +463,23 @@ const FILE_TRANSFORMERS = {
       const call = appServerSpawns[0].node;
       const stmt = enclosingStatement(withClientDecl.node, call);
       const arg1 = call.arguments[1];
-      if (stmt && arg1.type === "CallExpression" && arg1.arguments?.[0]) {
+      const auth =
+        'if (__reclaude.isReclaudeCodex(input.binaryPath)) {\n    const __recAuth = yield* Effect.promise(() => __reclaude.checkReclaudeAuth("codex", { binaryPath: input.binaryPath, launchArgs: input.launchArgs, env: environment }));\n    if (!__recAuth.ok && !__recAuth.binaryMissing) return yield* new CodexErrors.CodexAppServerProcessExitedError({ code: 1, stderr: __recAuth.message });\n  }\n  ';
+      const appServerArgsCall =
+        arg1.type === "YieldExpression" &&
+        arg1.argument?.type === "CallExpression" &&
+        calleeName(arg1.argument.callee, code) === "resolveCodexAppServerArgs" &&
+        arg1.argument.arguments?.[0]
+          ? arg1.argument
+          : null;
+      if (stmt && appServerArgsCall) {
+        // Upstream builds the args inside resolveCodexAppServerArgs now; that function gets
+        // rewritten below, so its version probe still sees Reclaude's own launch flags.
+        ms.appendLeft(stmt.start, auth);
+        applied += 1;
+      } else if (stmt && arg1.type === "CallExpression" && arg1.arguments?.[0]) {
         const launchArgNode = arg1.arguments[0];
-        ms.appendLeft(
-          stmt.start,
-          'if (__reclaude.isReclaudeCodex(input.binaryPath)) {\n    const __recAuth = yield* Effect.promise(() => __reclaude.checkReclaudeAuth("codex", { binaryPath: input.binaryPath, launchArgs: input.launchArgs, env: environment }));\n    if (!__recAuth.ok && !__recAuth.binaryMissing) return yield* new CodexErrors.CodexAppServerProcessExitedError({ code: 1, stderr: __recAuth.message });\n  }\n  ',
-        );
+        ms.appendLeft(stmt.start, auth);
         ms.overwrite(
           arg1.start,
           arg1.end,
@@ -480,6 +491,33 @@ const FILE_TRANSFORMERS = {
       }
     } else {
       warn("withCodexAppServerClient");
+    }
+
+    // The shared builder owns codexAppServerArgs in v0.1.14+. Its version probe keeps the original
+    // launch args (which may hold --org); only the built app-server args strip/prepend Reclaude's.
+    const resolveArgsDecl = declaratorByName(ast, "resolveCodexAppServerArgs");
+    if (resolveArgsDecl) {
+      const builds = findNodes(
+        resolveArgsDecl.node,
+        (n) =>
+          n.type === "CallExpression" &&
+          calleeName(n.callee, code) === "codexAppServerArgs" &&
+          n.arguments?.[0],
+      );
+      if (builds.length === 1) {
+        const buildCall = builds[0].node;
+        const rest = buildCall.arguments
+          .slice(1)
+          .map((arg) => code.slice(arg.start, arg.end));
+        ms.overwrite(
+          buildCall.start,
+          buildCall.end,
+          `__reclaude.rewriteCodexAppServerArgs(input.binaryPath, input.launchArgs, (__recLaunchArgs) => codexAppServerArgs(__recLaunchArgs${rest.length ? `, ${rest.join(", ")}` : ""}))`,
+        );
+        applied += 1;
+      } else {
+        warn("resolveCodexAppServerArgs");
+      }
     }
 
     const versionDecl = declaratorByName(ast, "probeCodexCliVersion");
@@ -545,24 +583,46 @@ const FILE_TRANSFORMERS = {
             n.type === "CallExpression" && calleeName(n.callee, code) === "codexAppServerArgs",
         )
       : [];
-    if (
-      spawnCalls.length === 1 &&
-      appServerArgsCalls.length === 1 &&
-      appServerArgsCalls[0].node.arguments?.[0]
-    ) {
-      const stmt = enclosingStatement(factoryDecl.node, spawnCalls[0].node);
-      const argsCall = appServerArgsCalls[0].node;
-      const innerArg = argsCall.arguments[0];
-      if (stmt) {
-        ms.appendLeft(
-          stmt.start,
-          'if (__reclaude.isReclaudeCodex(input.settings)) {\n          const __recAuth = yield* Effect.promise(() => __reclaude.checkReclaudeAuth("codex", { binaryPath: input.settings.binaryPath || "codex", launchArgs: resolveCodexLaunchArgs(input.settings.launchArgs, input.environment), env: environment }));\n          if (!__recAuth.ok && !__recAuth.binaryMissing) return yield* new ProviderAdapter.ProviderAdapterOpenSessionError({ driver: CODEX_PROVIDER, providerSessionId: input.providerSessionId, cause: new Error(__recAuth.message) });\n        }\n        ',
-        );
+    const resolveArgsCalls = factoryDecl
+      ? findNodes(
+          factoryDecl.node,
+          (n) =>
+            n.type === "CallExpression" &&
+            calleeName(n.callee, code) === "resolveCodexAppServerArgs" &&
+            n.arguments?.[0]?.type === "ObjectExpression",
+        )
+      : [];
+    const resolveArgsCall = resolveArgsCalls[0]?.node;
+    const resolveArgsObject = resolveArgsCall?.arguments?.[0];
+    const property = (name) =>
+      resolveArgsObject?.properties?.find(
+        (p) =>
+          (p.type === "Property" || p.type === "ObjectProperty") &&
+          p.key?.name === name &&
+          p.value,
+      );
+    const launchArgsProp = property("launchArgs");
+    const binaryPathProp = property("binaryPath");
+    const legacy = appServerArgsCalls.length === 1 && appServerArgsCalls[0].node.arguments?.[0];
+    const upstream = spawnCalls.length === 1 && resolveArgsCall && launchArgsProp && binaryPathProp;
+    if (legacy || upstream) {
+      const stmt = enclosingStatement(factoryDecl.node, legacy ? spawnCalls[0].node : resolveArgsCall);
+      const auth =
+        'if (__reclaude.isReclaudeCodex(input.settings)) {\n          const __recAuth = yield* Effect.promise(() => __reclaude.checkReclaudeAuth("codex", { binaryPath: input.settings.binaryPath || "codex", launchArgs: resolveCodexLaunchArgs(input.settings.launchArgs, input.environment), env: environment }));\n          if (!__recAuth.ok && !__recAuth.binaryMissing) return yield* new ProviderAdapter.ProviderAdapterOpenSessionError({ driver: CODEX_PROVIDER, providerSessionId: input.providerSessionId, cause: new Error(__recAuth.message) });\n        }\n        ';
+      if (stmt && legacy) {
+        const argsCall = appServerArgsCalls[0].node;
+        const innerArg = argsCall.arguments[0];
+        ms.appendLeft(stmt.start, auth);
         ms.overwrite(
           argsCall.start,
           argsCall.end,
           `__reclaude.rewriteCodexAppServerArgs(input.settings.binaryPath || "codex", ${code.slice(innerArg.start, innerArg.end)}, codexAppServerArgs)`,
         );
+        applied += 1;
+      } else if (stmt && upstream) {
+        // CodexProvider's shared resolveCodexAppServerArgs carries the arg rewrite; this hook only
+        // fails fast when the Reclaude/Recodex login is missing, before the args effect runs.
+        ms.appendLeft(stmt.start, auth);
         applied += 1;
       } else {
         warn("codexAdapterOpen");

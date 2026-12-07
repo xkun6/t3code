@@ -10,7 +10,8 @@ const ANCHOR = /^([ \t]*)window\.on\("close", /gm;
 const ICON_ANCHOR = /^\s*const iconOption = getIconOption\(/m;
 const I18N_FILE = "apps/desktop/src/i18n/messages.ts";
 // Labels reuse source strings the desktop catalogs already translate (`$context` is part of the
-// key), so the tray follows the UI language without strings of its own.
+// key), so the tray follows the UI language without strings of its own. The test checks these keys
+// against upstream source; WIRING below uses gt-i18n v2's tagged-template form.
 const LABEL_SOURCES = {
   show: ["Open", { $context: "button, opens a link in another app" }],
   quit: ["Quit {appName}"],
@@ -25,8 +26,8 @@ export const attachZhTray = createZhTray({
   Tray: electron.Tray,
   onLocaleChange,
   labels: () => ({
-    show: m(msg(${JSON.stringify(LABEL_SOURCES.show).slice(1, -1)})),
-    quit: m(msg(${JSON.stringify(LABEL_SOURCES.quit).slice(1, -1)}), { appName: electron.app.getName() }),
+    show: m(msg({ context: "button, opens a link in another app" })\`Open\`),
+    quit: m(msg\`Quit \${{ appName: electron.app.getName() }}\`),
   }),
 });
 `;

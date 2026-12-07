@@ -11,6 +11,9 @@ import * as ElectronApp from "../electron/ElectronApp.ts";
  * gt-i18n: this module sets GT up, so English renders before a language is applied.
  */
 export { m, onLocaleChange } from "gt-i18n";
+// t3code-zh-overlay: The tray reuses these catalog keys (msg("Open", { $context: "button, opens a link in another app" })
+// t3code-zh-overlay: and msg("Quit {appName}")), which gt-i18n v2 writes as tagged templates.
+// t3code-zh-overlay: gt-i18n declares export function m( and export function onLocaleChange(; this module re-exports both.
 
 const DEFAULT_LOCALE = "en";
 
