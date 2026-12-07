@@ -130,6 +130,20 @@ test("a resolution that drops our hook is retried, then the merge is aborted", a
   assert.equal(git(cwd, "status", "--porcelain"), "");
 });
 
+test("conflicted translation catalogs take upstream's version without the model", async () => {
+  const catalog = "apps/web/src/i18n/translations/zh.json";
+  const cwd = makeRepo({
+    upstreamConfig: "import a from 'a';\nexport default [a()];\n",
+    upstreamExtra: { [catalog]: '{\n  "new": "上游"\n}\n' },
+  });
+  write(cwd, catalog, '{\n  "new": "我方"\n}\n');
+  git(cwd, "add", "-A");
+  git(cwd, "commit", "-q", "-m", "zh catalog");
+  const report = await merge(cwd, null);
+  assert.equal(report.error, null);
+  assert.equal(fs.readFileSync(path.join(cwd, catalog), "utf8"), '{\n  "new": "上游"\n}\n');
+});
+
 test("conflicts without a model fail the merge", async () => {
   const cwd = makeRepo({ upstreamConfig: "import a from 'a';\nexport default [a({ fast: true })];\n" });
   const report = await merge(cwd, null);

@@ -1,5 +1,6 @@
 // Merges an upstream release tag into the zh fork branch and commits the merge.
 // - Upstream workflow files are dropped: the fork only runs its own .github/workflows/zh-*.yml.
+// - Conflicted UI translation catalogs take upstream's version: the fork keeps no translations of its own.
 // - Other conflicts go to the model one hunk at a time (diff3 style). A resolution is accepted only
 //   when it has no conflict markers and keeps at least as many overlay-marked lines as our side had,
 //   so the code outside the conflict hunks is never touched and our hooks cannot silently vanish.
@@ -17,6 +18,7 @@ const CONTEXT_LINES = 40;
 const MAX_FILE_BYTES = 400_000;
 const MAX_HUNK_CHARS = 60_000;
 const OWN_WORKFLOW = /^\.github\/workflows\/zh-[^/]*\.ya?ml$/;
+const TRANSLATION_CATALOG = /^apps\/[^/]+\/src\/i18n\/translations\/[^/]+\.json$/;
 const MARKER_LINE = /^(<{7}|\|{7}|={7}|>{7})(\s|$)/;
 
 const SYSTEM_PROMPT = `You resolve git merge conflicts in a fork of an open-source app.
@@ -165,6 +167,12 @@ async function mergeUpstream({ cwd, tag, askModel }) {
     if (report.droppedWorkflows.length > 0) git(cwd, ["rm", "-q", "-f", "--", ...report.droppedWorkflows]);
 
     for (const file of unmergedFiles(cwd)) {
+      if (TRANSLATION_CATALOG.test(file)) {
+        git(cwd, ["checkout", "--theirs", "--", file]);
+        git(cwd, ["add", "--", file]);
+        console.log(`took upstream's ${file}`);
+        continue;
+      }
       const full = path.join(cwd, file);
       if (!fs.existsSync(full)) throw new Error(`${file}: deleted on one side and changed on the other; resolve it by hand`);
       const buffer = fs.readFileSync(full);
