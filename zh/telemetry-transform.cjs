@@ -15,6 +15,16 @@ const RELAY_MARKER = `${MARKER}:relay`;
 
 /** Relative path → hooks. Each hook's anchor must match exactly once. */
 const HOOKS = {
+  "apps/web/src/observability/browserTraceExporter.ts": [
+    {
+      // v0.1.15 posts browser spans to the environment's OTLP route, which may forward them again.
+      // Return the in-memory tracer before any exporter or policy subscription is created.
+      name: "exporter",
+      anchor: /^(\s*)const clock = yield\* Clock\.Clock;\n/gm,
+      replace: (match, indent) =>
+        `${indent}return Tracer.nativeTracer; // t3code-zh-overlay: telemetry off\n${match}`,
+    },
+  ],
   "apps/server/src/telemetry/AnalyticsService.ts": [
     {
       name: "enabled",
